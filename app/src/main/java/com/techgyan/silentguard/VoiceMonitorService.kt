@@ -5,8 +5,10 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.os.*
 import androidx.core.app.NotificationCompat
 import kotlin.math.sqrt
@@ -24,8 +26,8 @@ class VoiceMonitorService : Service() {
         var speakingSeconds = 0
         var isServiceRunning = false
 
-        // Default values (app theke change kora jabe)
-        var noiseThreshold = 1000.0
+        // Default values (can be adjusted using sliders in the app)
+        var noiseThreshold = 400.0
         var maxSpeakSeconds = 30
         const val SILENCE_RESET_SECONDS = 5
     }
@@ -37,7 +39,7 @@ class VoiceMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val ongoingNotification = NotificationCompat.Builder(this, CHANNEL_MONITOR)
-            .setContentTitle("SilentGuard chalu ache")
+            .setContentTitle("SilentGuard is Active")
             .setContentText("Limit: ${maxSpeakSeconds}s | Threshold: ${noiseThreshold.toInt()}")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
@@ -125,17 +127,37 @@ class VoiceMonitorService : Service() {
     }
 
     private fun triggerAlert() {
+        // 1. Strong 3-bar vibration
         val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        val pattern = longArrayOf(0, 600, 150, 600, 150, 600)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 150, 400), -1))
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
         } else {
             @Suppress("DEPRECATION")
-            vibrator.vibrate(600)
+            vibrator.vibrate(pattern, -1)
         }
 
+        // 2. Short beep sound
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
+        } catch (_: Exception) {}
+
+        // 3. Screen light on (Wake up for 4 seconds)
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            @Suppress("DEPRECATION")
+            val wakeLock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "SilentGuard:AlertWake"
+            )
+            wakeLock.acquire(4000L)
+        } catch (_: Exception) {}
+
+        // 4. High priority notification
         val alertNotif = NotificationCompat.Builder(this, CHANNEL_ALERT)
-            .setContentTitle("Ektu chup thakun!")
-            .setContentText("Apni tana $maxSpeakSeconds second kotha bolechen.")
+            .setContentTitle("Time to Stay Quiet!")
+            .setContentText("You have been speaking continuously for $maxSpeakSeconds seconds.")
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
