@@ -26,12 +26,12 @@ class MainActivity : AppCompatActivity() {
     private val uiUpdater = object : Runnable {
         override fun run() {
             if (VoiceMonitorService.isServiceRunning) {
-                statusText.text = "Status: CHALU ACHE"
-                timerText.text = "Kotha bolchen: ${VoiceMonitorService.speakingSeconds}s / ${VoiceMonitorService.maxSpeakSeconds}s"
+                statusText.text = "Status: ACTIVE"
+                timerText.text = "Speaking Time: ${VoiceMonitorService.speakingSeconds}s / ${VoiceMonitorService.maxSpeakSeconds}s"
                 rmsText.text = "Live Sound (RMS): ${VoiceMonitorService.currentRms} (Threshold: ${VoiceMonitorService.noiseThreshold.toInt()})"
             } else {
-                statusText.text = "Status: BONDHO"
-                timerText.text = "Kotha bolchen: 0s / ${VoiceMonitorService.maxSpeakSeconds}s"
+                statusText.text = "Status: STOPPED"
+                timerText.text = "Speaking Time: 0s / ${VoiceMonitorService.maxSpeakSeconds}s"
                 rmsText.text = "Live Sound (RMS): 0 (Threshold: ${VoiceMonitorService.noiseThreshold.toInt()})"
             }
             handler.postDelayed(this, 300)
@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity() {
                 if (hasPermissions()) {
                     val intent = Intent(this@MainActivity, VoiceMonitorService::class.java)
                     ContextCompat.startForegroundService(this@MainActivity, intent)
-                    Toast.makeText(this@MainActivity, "Monitoring chalu hoyeche", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Monitoring started", Toast.LENGTH_SHORT).show()
                 } else {
                     requestNeededPermissions()
                 }
@@ -118,7 +118,7 @@ class MainActivity : AppCompatActivity() {
             text = "Stop Monitoring"
             setOnClickListener {
                 stopService(Intent(this@MainActivity, VoiceMonitorService::class.java))
-                Toast.makeText(this@MainActivity, "Monitoring bondho hoyeche", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Monitoring stopped", Toast.LENGTH_SHORT).show()
             }
         }
 
