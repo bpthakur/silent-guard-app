@@ -19,10 +19,16 @@ class VoiceMonitorService : Service() {
     private val CHANNEL_MONITOR = "silent_monitor_channel"
     private val CHANNEL_ALERT = "silent_alert_channel"
 
-    // থ্রেশহোল্ড ও লিমিট (প্রয়োজনমতো পরিবর্তন করতে পারবেন)
-    private val NOISE_THRESHOLD = 1800.0   // কথা বলার ন্যূনতম সাউন্ড লেভেল
-    private val MAX_SPEAK_SECONDS = 30     // টানা ৩০ সেকেন্ড কথা বললে অ্যালার্ট
-    private val SILENCE_RESET_SECONDS = 5  // ৫ সেকেন্ড চুপ থাকলে টাইমার ০ হবে
+    companion object {
+        var currentRms = 0
+        var speakingSeconds = 0
+        var isServiceRunning = false
+
+        // Default values (app theke change kora jabe)
+        var noiseThreshold = 1000.0
+        var maxSpeakSeconds = 30
+        const val SILENCE_RESET_SECONDS = 5
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -31,8 +37,8 @@ class VoiceMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val ongoingNotification = NotificationCompat.Builder(this, CHANNEL_MONITOR)
-            .setContentTitle("SilentGuard চালু আছে")
-            .setContentText("টানা $MAX_SPEAK_SECONDS সেকেন্ড কথা বললে অ্যালার্ট দেবে")
+            .setContentTitle("SilentGuard chalu ache")
+            .setContentText("Limit: ${maxSpeakSeconds}s | Threshold: ${noiseThreshold.toInt()}")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .build()
@@ -41,6 +47,7 @@ class VoiceMonitorService : Service() {
 
         if (!isRunning) {
             isRunning = true
+            isServiceRunning = true
             startAudioMonitoring()
         }
         return START_STICKY
@@ -78,8 +85,9 @@ class VoiceMonitorService : Service() {
                         sum += buffer[i] * buffer[i]
                     }
                     val rms = sqrt(sum / read)
+                    currentRms = rms.toInt()
 
-                    if (rms > NOISE_THRESHOLD) {
+                    if (rms > noiseThreshold) {
                         speakingMs += loopDelay
                         silenceMs = 0L
                     } else {
@@ -89,10 +97,13 @@ class VoiceMonitorService : Service() {
                         }
                     }
 
-                    if (speakingMs >= MAX_SPEAK_SECONDS * 1000L) {
+                    speakingSeconds = (speakingMs / 1000L).toInt()
+
+                    if (speakingSeconds >= maxSpeakSeconds) {
                         triggerAlert()
                         speakingMs = 0L
                         silenceMs = 0L
+                        speakingSeconds = 0
                     }
                 }
                 try {
@@ -106,6 +117,9 @@ class VoiceMonitorService : Service() {
                 recorder.stop()
                 recorder.release()
             } catch (_: Exception) {}
+            isServiceRunning = false
+            currentRms = 0
+            speakingSeconds = 0
         }
         monitorThread?.start()
     }
@@ -113,15 +127,15 @@ class VoiceMonitorService : Service() {
     private fun triggerAlert() {
         val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1))
+            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 150, 400), -1))
         } else {
             @Suppress("DEPRECATION")
-            vibrator.vibrate(500)
+            vibrator.vibrate(600)
         }
 
         val alertNotif = NotificationCompat.Builder(this, CHANNEL_ALERT)
-            .setContentTitle("একটু চুপ থাকুন!")
-            .setContentText("আপনি টানা $MAX_SPEAK_SECONDS সেকেন্ড কথা বলেছেন।")
+            .setContentTitle("Ektu chup thakun!")
+            .setContentText("Apni tana $maxSpeakSeconds second kotha bolechen.")
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -145,6 +159,7 @@ class VoiceMonitorService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        isServiceRunning = false
         monitorThread?.interrupt()
         super.onDestroy()
     }
